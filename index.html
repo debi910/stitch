@@ -153,6 +153,7 @@ textarea{width:min(76vw,330px);height:56px;background:#11141d;color:var(--ink);b
 <div class="sect"><h3><span>PATCHES</span><span id="mCount"></span></h3><div id="mList"></div><div id="mCap"></div></div>
 <div class="sect"><h3><span>PUCKS</span><span id="skTxt"></span></h3><div id="skins"></div></div>
 <button class="btn sm alt" id="goInstall" style="display:none;margin-top:22px">Install as an app</button>
+<p class="small" id="ver"></p>
 <p class="small">For real phones, one phone turns on its hotspot and the others join it. No internet needed. Scanning needs Chrome on Android.</p>
 </section>
 <section id="desk" class="scr">
@@ -540,6 +541,7 @@ if (typeof module !== 'undefined') module.exports = root.Table;
 <script>
 "use strict";
 var T = Table, $ = function (i) { return document.getElementById(i); };
+var PROTO = 2, BUILD = '2026-12-06 13:08 UTC';
 var COL = ['#4f8cff', '#ff5d73', '#3ddc97', '#ffc24b'], NAMES = ['Blue', 'Red', 'Green', 'Gold'];
 var RGB = COL.map(function (c) { return [1, 3, 5].map(function (k) { return parseInt(c.substr(k, 2), 16); }).join(','); });
 function show(id) { document.querySelectorAll('.scr').forEach(function (e) { e.classList.toggle('on', e.id === id); }); }
@@ -1018,7 +1020,7 @@ $('pairNext').onclick = async function () {
 var a = await scanCode('Now scan the code on their screen.', 2); pairUI('Connecting…', null, false, 3);
 try { await h.accept(a); await Pair.open(h.conn); } catch (e) { pairUI('Could not connect. Are both phones on the same hotspot? Tap Cancel and try again.'); return; }
 var peer = { conn: h.conn, size: null }; N.peers[id] = peer; wire(peer, id);
-peer.conn.rel.send(JSON.stringify({ k: 'id', i: id })); stopCam(); sfx('stitch'); buzz([20, 40, 60]); stitchPhase();
+peer.conn.rel.send(JSON.stringify({ k: 'id', i: id, v: PROTO, b: BUILD })); stopCam(); sfx('stitch'); buzz([20, 40, 60]); stitchPhase();
 };
 }
 async function joinStart() {
@@ -1030,17 +1032,17 @@ stopCam(); sfx('stitch'); buzz([20, 40, 60]); N = { host: false, conn: j.conn, m
 j.conn.rel.onmessage = function (e) { onHostMsg(JSON.parse(e.data)); };
 j.conn.fast.onmessage = function (e) { onState(e.data); };
 j.conn.pc.onconnectionstatechange = function () { if (/failed|closed|disconnected/.test(j.conn.pc.connectionState)) hud('Lost the host phone. Reload to start again.'); };
-j.conn.rel.send(JSON.stringify({ k: 'hi', w: innerWidth, h: innerHeight })); stitchPhase();
+j.conn.rel.send(JSON.stringify({ k: 'hi', w: innerWidth, h: innerHeight, v: PROTO, b: BUILD })); stitchPhase();
 }
 function wire(peer, id) {
 peer.conn.rel.onmessage = function (e) { var m = JSON.parse(e.data);
-if (m.k === 'hi') peer.size = { w: m.w, h: m.h }; else if (m.k === 'sw') onSwipe(id, m); };
+if (m.k === 'hi') { peer.size = { w: m.w, h: m.h }; if (m.v !== PROTO) versionClash(m.b); } else if (m.k === 'sw') onSwipe(id, m); };
 peer.conn.fast.onmessage = function (e) { var d = e.data.split(','); if (N.s && N.gi[id] != null) { var t = T.toTable(N.poses[id], +d[0], +d[1]); T.aim(N.s, N.gi[id], t[0], t[1]); N.s.pads[N.gi[id]].sm = 1; } };
 peer.conn.pc.onconnectionstatechange = function () { if (/failed|closed|disconnected/.test(peer.conn.pc.connectionState)) banner('⚠', 'DISCONNECTED', NAMES[id] + ' left the table'); };
 }
 function bcast(o) { var s = JSON.stringify(o); N.peers.forEach(function (p) { if (p.conn && p.conn.rel.readyState === 'open') p.conn.rel.send(s); }); }
 var cv = $('cv'), cx = cv.getContext('2d'), swipe = null;
-function hud(msg, btns) { $('hudMsg').textContent = msg || ''; var b = $('hudBtns'); b.innerHTML = '';
+function hud(msg, btns, force) { if (N && N.clash && !force) return; $('hudMsg').textContent = msg || ''; var b = $('hudBtns'); b.innerHTML = '';
 (btns || []).forEach(function (x) { var e = document.createElement('button'); e.className = 'btn sm'; e.textContent = x[0]; e.onclick = x[1]; b.appendChild(e); }); }
 function stitchPhase() {
 show('play'); N.phase = 'stitch'; resize();
@@ -1088,6 +1090,7 @@ bcast({ k: 'poses', poses: N.poses }); hostHud(); return;
 }
 }
 function startNet() {
+if (N.clash) return;
 var ids = []; N.poses.forEach(function (p, i) { if (p) ids.push(i); });
 N.gi = {}; ids.forEach(function (id, g) { N.gi[id] = g; });
 N.s = T.newGame(ids.map(function (i) { return N.poses[i]; }), 7); N.s.wait = 3.4; N.ids = ids; N.phase = 'game';
@@ -1099,13 +1102,19 @@ if (!N.host) N.s = T.newGame(poses, 7);
 newMatch({ poses: poses, cid: ids, me: ids.indexOf(N.me), names: ids.map(function (i) { return NAMES[i]; }), mode: 'net', kick: true });
 }
 function onHostMsg(m) {
-if (m.k === 'id') N.me = m.i;
+if (m.k === 'id') { N.me = m.i; if (m.v !== PROTO) versionClash(m.b); }
 else if (m.k === 'poses') { N.poses = m.poses; if (N.poses[N.me]) { sfx('stitch'); buzz([20, 40, 60]); mission('real'); }
 hud(N.poses[N.me] ? 'Stitched! The host starts the game.' : 'Swipe one finger off a stitched screen and straight onto this one.'); }
 else if (m.k === 'start') { N.buf = []; $('over').classList.remove('on'); N.poses = m.poses; N.ids = m.ids; N.phase = 'game'; netMatch(); hud(''); }
 else if (m.k === 'ev') { setTimeout(function () { if (M) matchEvents([m.ev]); }, delay()); }
 else if (m.k === 'win') { if (M) { N.s.score = m.score; N.s.stats = m.stats; N.s.bestRally = m.best;
 matchEnd(m.w, N.s, [['Waiting for the host…', function () {}, 1]]); } }
+}
+function versionClash(other) {
+N.clash = true; N.phase = 'clash';
+hud('The two phones have different versions of Stitch (this one: ' + BUILD + ', other: ' + (other || 'older') + '). On each phone, turn on internet, reload Stitch, then pair again.',
+[['Reload', function () { location.reload(); }]], true);
+banner('⚠', 'VERSION MISMATCH', 'Reload Stitch on both phones');
 }
 function myAim(e) {
 if (N.host) { var t = T.toTable(N.poses[0], e.clientX, e.clientY); if (N.s) T.aim(N.s, N.gi[0], t[0], t[1]); }
@@ -1170,7 +1179,12 @@ N.trace.forEach(function (p, k) { var a = 1 - (now - p[2]) / 600; if (a > 0) { i
 $('goHost').onclick = function () { hostStart(); };
 $('goJoin').onclick = function () { joinStart(); };
 renderHome();
-if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+$('ver').textContent = 'Version ' + BUILD;
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+navigator.serviceWorker.register('sw.js').then(function (r) { r.update(); }).catch(function () {});
+var hadCtrl = !!navigator.serviceWorker.controller;
+navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadCtrl && $('home').classList.contains('on')) location.reload(); });
+}
 var installEv = null;
 addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEv = e; $('goInstall').style.display = ''; });
 $('goInstall').onclick = function () {
