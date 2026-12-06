@@ -8,7 +8,7 @@ const path = require('path'), out = process.argv[2] || '/tmp';
   ph.on('pageerror', e => errs.push(e.message));
   await ph.goto('file://' + path.join(__dirname, '../index.html'));
   await ph.evaluate(() => { PG.xp = 260; PG.done = { first: 1, seam: 1, bank: 1 }; PG.wins = 1; renderHome(); });
-  await ph.waitForTimeout(1600); await ph.screenshot({ path: `${out}/ui-home.png` });
+  await ph.waitForTimeout(1600); await ph.screenshot({ path: `${out}/ui-home.png` }); await ph.evaluate(() => document.getElementById('home').scrollTop = 900); await ph.waitForTimeout(300); await ph.screenshot({ path: `${out}/ui-home2.png` });
   const lp = await b.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
   lp.on('pageerror', e => errs.push(e.message));
   await lp.goto('file://' + path.join(__dirname, '../index.html'));

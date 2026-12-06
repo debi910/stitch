@@ -156,6 +156,11 @@
     else if (s.t - s.anchor.t > 1.5) { on = inside(s.poses, P.x, P.y); s.anchor = null; s.events.push({ type: 'reserve' }); serve(s, on); return s; }
     if (sp > max) { P.vx *= max / sp; P.vy *= max / sp; }
     P.vx *= Math.pow(0.55, dt); P.vy *= Math.pow(0.55, dt); // table friction
+    // corners act like a shallow dish: a slow puck tucked into a corner drifts back out
+    if (on >= 0 && sp < max * 0.25) {
+      var b = box(s.poses[on]), m = P.r * 2.2, ex = P.x - b.x0 < m ? 1 : b.x1 - P.x < m ? -1 : 0, ey = P.y - b.y0 < m ? 1 : b.y1 - P.y < m ? -1 : 0;
+      if (ex && ey && !fits(s.poses, P.x - ex * m, P.y, P.r) && !fits(s.poses, P.x, P.y - ey * m, P.r)) { P.vx += ex * s.padR * 30 * dt; P.vy += ey * s.padR * 30 * dt; }
+    }
     return s;
   }
   function winner(s) { for (var i = 0; i < s.score.length; i++) if (s.score[i] >= s.target) return i; return -1; }
