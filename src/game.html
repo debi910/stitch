@@ -712,7 +712,9 @@ async function joinStart() {
 }
 function wire(peer, id) {
   peer.conn.rel.onmessage = function (e) { var m = JSON.parse(e.data);
-    if (m.k === 'hi') { peer.size = { w: m.w, h: m.h }; if (m.v !== PROTO) versionClash(m.b); } else if (m.k === 'sw') onSwipe(id, m); };
+    if (m.k === 'ping') peer.conn.rel.send(JSON.stringify({ k: 'pong', t: m.t }));
+    else if (m.k === 'pong') rtt(performance.now() - m.t);
+    else if (m.k === 'hi') { peer.size = { w: m.w, h: m.h }; if (m.v !== PROTO) versionClash(m.b); } else if (m.k === 'sw') onSwipe(id, m); };
   peer.conn.fast.onmessage = function (e) { var d = e.data.split(','); if (N.s && N.gi[id] != null) { var t = T.toTable(N.poses[id], +d[0], +d[1]); T.aim(N.s, N.gi[id], t[0], t[1]); N.s.pads[N.gi[id]].sm = 1; } };
   peer.conn.pc.onconnectionstatechange = function () { if (/failed|closed|disconnected/.test(peer.conn.pc.connectionState)) banner('⚠', 'DISCONNECTED', NAMES[id] + ' left the table'); };
 }
@@ -778,7 +780,9 @@ function netMatch() {
   newMatch({ poses: poses, cid: ids, me: ids.indexOf(N.me), names: ids.map(function (i) { return NAMES[i]; }), mode: 'net', kick: true });
 }
 function onHostMsg(m) {
-  if (m.k === 'id') { N.me = m.i; if (m.v !== PROTO) versionClash(m.b); }
+  if (m.k === 'ping') N.conn.rel.send(JSON.stringify({ k: 'pong', t: m.t }));
+  else if (m.k === 'pong') rtt(performance.now() - m.t);
+  else if (m.k === 'id') { N.me = m.i; if (m.v !== PROTO) versionClash(m.b); }
   else if (m.k === 'poses') { N.poses = m.poses; if (N.poses[N.me]) { sfx('stitch'); buzz([20, 40, 60]); mission('real'); }
     hud(N.poses[N.me] ? 'Stitched! The host starts the game.' : 'Swipe one finger off a stitched screen and straight onto this one.'); }
   else if (m.k === 'start') { N.buf = []; $('over').classList.remove('on'); N.poses = m.poses; N.ids = m.ids; N.phase = 'game'; netMatch(); hud(''); }
@@ -793,6 +797,10 @@ function versionClash(other) {
     [['Reload', function () { location.reload(); }]], true);
   banner('⚠', 'VERSION MISMATCH', 'Reload Stitch on both phones');
 }
+// round trip between the phones, shown in game as proof that they talk directly
+function rtt(ms) { N.rt = N.rt || []; N.rt.push(ms); if (N.rt.length > 9) N.rt.shift(); var a = N.rt.slice().sort(function (x, y) { return x - y; }); N.ms = a[a.length >> 1]; }
+setInterval(function () { if (!N) return; var m = JSON.stringify({ k: 'ping', t: performance.now() });
+  try { if (N.host) { var p = N.peers[1]; if (p && p.conn && p.conn.rel.readyState === 'open') p.conn.rel.send(m); } else if (N.conn && N.conn.rel.readyState === 'open') N.conn.rel.send(m); } catch (e) {} }, 1000);
 function myAim(e) {
   if (N.host) { var t = T.toTable(N.poses[0], e.clientX, e.clientY); if (N.s) T.aim(N.s, N.gi[0], t[0], t[1]); }
   else { N.myPad = [e.clientX, e.clientY]; N.padDirty = true; }
@@ -843,6 +851,8 @@ function netLoop() {
     if (!N.host) M.cnt = s.wait > 0 && M.v.count > 0 ? Math.min(M.cnt, s.wait) : M.cnt;
     matchTick(dt); syncView(M.v, s);
     var gi = N.ids.indexOf(N.me); if (gi >= 0) draw(cx, M.v, gi, dpr);
+    if (N.ms != null) { cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.font = '700 11px system-ui'; cx.textAlign = 'center'; cx.fillStyle = 'rgba(243,232,207,.55)';
+      cx.fillText('⇄ phone to phone ' + Math.round(N.ms) + ' ms · no server · no internet needed', innerWidth / 2, innerHeight - 14); }
   } else if (N.poses && N.poses[N.me]) {
     var placed = [], map = []; N.poses.forEach(function (p, i) { if (p) { placed.push(p); map.push(i); } });
     var v = N.sv && N.sv.poses.length === placed.length ? N.sv : (N.sv = makeView(placed, map.map(function (i) { return COL[i]; }))); v.poses = placed; v.cid = map;
