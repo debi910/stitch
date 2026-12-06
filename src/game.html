@@ -2,6 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#07080c">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Stitch: phones side by side become one table</title>
 <style>
 :root{--bg:#07080c;--ink:#eef2fb;--dim:#8b95ab;--line:#232a3a;--card:#10131bcc;--c0:#4f8cff;--c1:#ff5d73;--c2:#3ddc97;--c3:#ffc24b;--S:1}
@@ -126,6 +128,7 @@ textarea{width:min(76vw,330px);height:56px;background:#11141d;color:var(--ink);b
   <div class="row"><button class="btn alt" id="goHost">Host a table</button><button class="btn alt" id="goJoin">Join a table</button></div>
   <div class="panel"><h3><span>MISSIONS</span><span id="mCount"></span></h3><div id="mList"></div></div>
   <div class="panel"><h3><span>PUCK</span><span id="skTxt"></span></h3><div id="skins"></div></div>
+  <button class="btn sm alt" id="goInstall" style="display:none;margin-top:14px">⤓ Install as an app</button>
   <p class="small">Real phones: one phone turns on its hotspot and the others join it. No internet needed. Scanning works in Chrome on Android. Vibration works on Android.</p>
 </section>
 
@@ -788,4 +791,13 @@ function netLoop() {
 $('goHost').onclick = function () { hostStart(); };
 $('goJoin').onclick = function () { joinStart(); };
 renderHome();
+// installable app + offline: register the service worker when served from a website
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+var installEv = null;
+addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEv = e; $('goInstall').style.display = ''; });
+$('goInstall').onclick = function () {
+  if (installEv) { installEv.prompt(); installEv = null; $('goInstall').style.display = 'none'; return; }
+  banner('⤓', 'INSTALL', /iPhone|iPad/.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen' : 'Browser menu → Add to Home screen');
+};
+if (!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !navigator.standalone && /Android|iPhone|iPad/.test(navigator.userAgent)) $('goInstall').style.display = '';
 </script></body></html>
