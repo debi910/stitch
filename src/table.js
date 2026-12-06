@@ -68,7 +68,8 @@
   // Game state for air hockey on any stitched table.
   function newGame(poses, target) {
     var s = { poses: poses, goals: goals(poses), target: target || 7, score: poses.map(function () { return 0; }),
-      puck: { x: 0, y: 0, vx: 0, vy: 0, r: 0 }, pads: [], t: 0, last: -1, wait: 0, events: [] };
+      puck: { x: 0, y: 0, vx: 0, vy: 0, r: 0 }, pads: [], t: 0, last: -1, wait: 0, events: [], freeze: 0,
+      stats: poses.map(function () { return { shots: 0, goals: 0 }; }) };
     var m = 1e9; poses.forEach(function (p) { m = Math.min(m, p.w, p.h); });
     s.puck.r = m * 0.055; s.padR = m * 0.085;
     poses.forEach(function (p, i) { var c = toTable(p, p.w / 2, p.h / 2), g = s.goals[i];
@@ -79,7 +80,7 @@
   }
   function serve(s, loser) {
     var i = loser >= 0 ? loser : 0, p = s.poses[i], c = toTable(p, p.w / 2, p.h / 2);
-    s.puck.x = c[0] + (Math.random() - 0.5) * p.w * 0.3; s.puck.y = c[1] + (Math.random() - 0.5) * p.h * 0.2; s.puck.vx = s.puck.vy = 0; s.wait = 0.6; s.last = -1; s.anchor = null;
+    s.puck.x = c[0] + (Math.random() - 0.5) * p.w * 0.3; s.puck.y = c[1] + (Math.random() - 0.5) * p.h * 0.2; s.puck.vx = s.puck.vy = 0; s.wait = loser >= 0 ? 1.1 : 0.6; s.last = -1; s.anchor = null; s.rally = 0; s.bank = 0; s.seams = 0; s.on = i;
   }
   // Move paddle i toward a table-frame target, staying on its own phone.
   function aim(s, i, x, y) { s.pads[i].tx = x; s.pads[i].ty = y; }
@@ -95,6 +96,8 @@
       pd.vx = (pd.x - ox) / dt; pd.vy = (pd.y - oy) / dt;
     });
     if (s.wait > 0) { s.wait -= dt; return s; }
+    if (s.freeze > 0) { s.freeze -= dt; return s; } // hit-stop: the puck hangs for a beat on big hits
+    var maxV = s.padR * 40;
     var P = s.puck, sub = Math.max(1, Math.ceil(Math.hypot(P.vx, P.vy) * dt / (P.r * 0.5)));
     for (var k = 0; k < sub; k++) {
       var h = dt / sub, nx = P.x + P.vx * h, ny = P.y + P.vy * h;
@@ -109,7 +112,10 @@
         if (hit) {
           var scorer = s.last >= 0 && s.last !== g ? s.last : -1;
           for (var j = 0; j < s.score.length; j++) if (j !== g && (scorer < 0 || j === scorer)) s.score[j]++;
-          s.events.push({ type: 'goal', against: g, by: scorer }); serve(s, g); return s;
+          if (scorer >= 0) s.stats[scorer].goals++;
+          s.events.push({ type: 'goal', against: g, by: scorer, x: nx, y: ny, rally: s.rally, power: Math.hypot(P.vx, P.vy) / maxV,
+            kind: scorer < 0 ? 'own' : s.seams > 1 ? 'multi' : s.seams ? 'seam' : s.bank ? 'bank' : 'goal' });
+          serve(s, g); return s;
         }
       }
       if (fits(s.poses, nx, ny, P.r)) { P.x = nx; P.y = ny; }
@@ -118,24 +124,36 @@
         if (bx && !by) { P.x = nx; P.vy = -P.vy * 0.92; }
         else if (by && !bx) { P.y = ny; P.vx = -P.vx * 0.92; }
         else { P.vx = -P.vx * 0.92; P.vy = -P.vy * 0.92; }
-        s.events.push({ type: 'wall' });
+        var wp = Math.hypot(P.vx, P.vy) / maxV; if (wp > 0.04) { s.bank++; s.events.push({ type: 'wall', x: P.x, y: P.y, power: wp }); }
       }
       // paddles
       for (var q = 0; q < s.pads.length; q++) {
         var pd = s.pads[q], dx = P.x - pd.x, dy = P.y - pd.y, d = Math.hypot(dx, dy), md = P.r + s.padR;
         if (d < md && d > 0) {
           var nX = dx / d, nY = dy / d, rv = (P.vx - pd.vx) * nX + (P.vy - pd.vy) * nY;
-          if (rv < 0) { P.vx -= 1.9 * rv * nX; P.vy -= 1.9 * rv * nY; }
           P.x = pd.x + nX * md; P.y = pd.y + nY * md;
           if (!fits(s.poses, P.x, P.y, P.r)) { P.x -= nX * (md - d); P.y -= nY * (md - d); }
-          s.last = q; s.events.push({ type: 'hit', by: q });
+          if (rv < 0) {
+            P.vx -= 1.9 * rv * nX; P.vy -= 1.9 * rv * nY;
+            var hp = Math.min(1, -rv / maxV);
+            if (hp > 0.03) {
+              if (s.last !== q && s.last >= 0) s.rally++;
+              s.bank = 0; s.seams = 0; s.stats[q].shots++;
+              if (hp > 0.8) s.freeze = 0.05;
+              s.events.push({ type: 'hit', by: q, x: pd.x + nX * s.padR, y: pd.y + nY * s.padR, power: hp, rally: s.rally });
+            }
+          }
+          s.last = q;
         }
       }
     }
-    var sp = Math.hypot(P.vx, P.vy), max = s.padR * 40;
+    var sp = Math.hypot(P.vx, P.vy), max = maxV;
+    s.top = Math.max(s.top || 0, Math.min(sp, max)); s.bestRally = Math.max(s.bestRally || 0, s.rally);
+    var on = inside(s.poses, P.x, P.y);
+    if (on >= 0 && on !== s.on) { if (s.on >= 0) { s.seams++; s.events.push({ type: 'cross', from: s.on, to: on, x: P.x, y: P.y, power: sp / max }); } s.on = on; }
     // a puck that stays in one spot for 1.5 seconds (pinned in a corner or against a wall) is served again
     if (!s.anchor || Math.hypot(P.x - s.anchor.x, P.y - s.anchor.y) > P.r * 2) s.anchor = { x: P.x, y: P.y, t: s.t };
-    else if (s.t - s.anchor.t > 1.5) { var on = inside(s.poses, P.x, P.y); s.anchor = null; s.events.push({ type: 'reserve' }); serve(s, on); return s; }
+    else if (s.t - s.anchor.t > 1.5) { on = inside(s.poses, P.x, P.y); s.anchor = null; s.events.push({ type: 'reserve' }); serve(s, on); return s; }
     if (sp > max) { P.vx *= max / sp; P.vy *= max / sp; }
     P.vx *= Math.pow(0.55, dt); P.vy *= Math.pow(0.55, dt); // table friction
     return s;

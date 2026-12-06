@@ -15,18 +15,18 @@ const out = process.argv[2] || '/tmp';
       await pg.mouse.move(bb.x + bb.width * (0.3 + 0.4 * Math.sin(i / 7)), bb.y + bb.height * (0.3 + 0.4 * Math.abs(Math.cos(i / 11))));
       await pg.waitForTimeout(40);
     }
-    const s1 = await pg.textContent('#deskScore');
+    const s1 = await pg.textContent('#board');
     await pg.screenshot({ path: `${out}/desk-${vp.name}.png` });
     // drag the second phone below the first (end to end)
     const ph2 = pg.locator('.ph').nth(1), b2 = await ph2.boundingBox();
     await pg.mouse.move(b2.x + 4, b2.y + b2.height / 2); await pg.mouse.down();
     await pg.mouse.move(b2.x + 4 + (bb.x - b2.x) + 30, b2.y + b2.height / 2 + (bb.y + bb.height + 14 - b2.y), { steps: 10 }); await pg.mouse.up();
     await pg.waitForTimeout(1500);
-    const s2 = await pg.textContent('#deskScore');
+    const s2 = await pg.textContent('#board');
     await pg.screenshot({ path: `${out}/desk-moved-${vp.name}.png` });
     await pg.click('#deskAdd'); await pg.waitForTimeout(2500);
     await pg.screenshot({ path: `${out}/desk-three-${vp.name}.png` });
-    const s3 = await pg.textContent('#deskScore');
+    const s3 = await pg.textContent('#board');
     const off = await pg.locator('.ph.off').count();
     console.log(vp.name, '|', s1, '|', s2, '|', s3, '| unstitched phones:', off, '| errors:', errs);
     await pg.close();
