@@ -335,7 +335,7 @@ textarea{width:min(78vw,340px);height:60px;background:#11141d;color:var(--ink);b
   }
   function serve(s, loser) {
     var i = loser >= 0 ? loser : 0, p = s.poses[i], c = toTable(p, p.w / 2, p.h / 2);
-    s.puck.x = c[0] + (Math.random() - 0.5) * p.w * 0.3; s.puck.y = c[1] + (Math.random() - 0.5) * p.h * 0.2; s.puck.vx = s.puck.vy = 0; s.wait = 0.6; s.last = -1;
+    s.puck.x = c[0] + (Math.random() - 0.5) * p.w * 0.3; s.puck.y = c[1] + (Math.random() - 0.5) * p.h * 0.2; s.puck.vx = s.puck.vy = 0; s.wait = 0.6; s.last = -1; s.anchor = null;
   }
   // Move paddle i toward a table-frame target, staying on its own phone.
   function aim(s, i, x, y) { s.pads[i].tx = x; s.pads[i].ty = y; }
@@ -389,9 +389,9 @@ textarea{width:min(78vw,340px);height:60px;background:#11141d;color:var(--ink);b
       }
     }
     var sp = Math.hypot(P.vx, P.vy), max = s.padR * 40;
-    // a puck that sits still for 3 seconds is served again (stops corner pins)
-    s.still = sp < s.padR * 0.5 ? (s.still || 0) + dt : 0;
-    if (s.still > 3) { var on = inside(s.poses, P.x, P.y); s.still = 0; s.events.push({ type: 'reserve' }); serve(s, on); return s; }
+    // a puck that stays in one spot for 1.5 seconds (pinned in a corner or against a wall) is served again
+    if (!s.anchor || Math.hypot(P.x - s.anchor.x, P.y - s.anchor.y) > P.r * 2) s.anchor = { x: P.x, y: P.y, t: s.t };
+    else if (s.t - s.anchor.t > 1.5) { var on = inside(s.poses, P.x, P.y); s.anchor = null; s.events.push({ type: 'reserve' }); serve(s, on); return s; }
     if (sp > max) { P.vx *= max / sp; P.vy *= max / sp; }
     P.vx *= Math.pow(0.55, dt); P.vy *= Math.pow(0.55, dt); // table friction
     return s;
@@ -412,9 +412,17 @@ textarea{width:min(78vw,340px);height:60px;background:#11141d;color:var(--ink);b
     if (mine) {
       var dx = pd.bt.x - P.x, dy = pd.bt.y - P.y, d = Math.hypot(dx, dy) || 1, behind = s.padR + P.r;
       var bx = P.x - dx / d * behind * 1.1, by = P.y - dy / d * behind * 1.1;
-      if (!fits(s.poses, bx, by, s.padR)) { // puck is against a wall: knock it out toward the middle of this phone
-        var c = toTable(p, p.w / 2, p.h / 2); dx = c[0] - P.x; dy = c[1] - P.y; d = Math.hypot(dx, dy) || 1;
-        bx = P.x - dx / d * behind * 1.1; by = P.y - dy / d * behind * 1.1;
+      if (!fits(s.poses, bx, by, s.padR) || !fits(s.poses, P.x, P.y, P.r * 2.2)) {
+        // puck is against a wall or in a corner: pick a push direction that has room on both sides,
+        // preferring the one closest to the shot it wanted
+        var best = null;
+        for (var a = 0; a < 16; a++) {
+          var ux = Math.cos(a * Math.PI / 8), uy = Math.sin(a * Math.PI / 8);
+          if (!fits(s.poses, P.x - ux * behind * 1.1, P.y - uy * behind * 1.1, s.padR)) continue;
+          if (!fits(s.poses, P.x + ux * P.r * 3, P.y + uy * P.r * 3, P.r)) continue;
+          var sc = (ux * dx + uy * dy) / d; if (!best || sc > best.sc) best = { sc: sc, ux: ux, uy: uy };
+        }
+        if (best) { dx = best.ux; dy = best.uy; d = 1; bx = P.x - dx * behind * 1.1; by = P.y - dy * behind * 1.1; }
       }
       // already lined up behind the puck? drive through it
       if (Math.hypot(pd.x - bx, pd.y - by) < behind * 0.6) { tx = P.x + dx / d * behind; ty = P.y + dy / d * behind; }
