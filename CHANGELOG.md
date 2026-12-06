@@ -18,6 +18,3 @@
   - Host phone: the other player's paddle glides to each new position instead of jumping; the joining phone sends its finger once per frame. Red paddle judder on the host went from 13.9 px to 4.8 px (no slowdown).
 - Fix: a phone that loaded an older cached copy (offline on the hotspot) and a phone on the new copy read each other's messages wrongly: the puck vanished on the joining phone and its paddle sat on the edge. Phones now swap a protocol version when they pair and both show "different versions, reload on both phones" instead of starting a broken game (test/version.js covers new+old, old+new, new+new). The home screen shows the build time.
 - In-game badge on real phones: live round trip between the phones ("phone to phone 4 ms · no server · no internet needed"), measured once a second. Measured for the write-up: our pairing code is 92 characters vs 587 for the standard WebRTC offer it replaces (6.4x smaller).
-
-## 2026-12-07
-- README: hackathon, play link, size and how-it-works notes for submission.
