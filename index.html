@@ -426,7 +426,11 @@ function step(s, dt) {
 s.t += dt; s.events.length = 0;
 s.pads.forEach(function (pd, i) {
 var ox = pd.x, oy = pd.y;
-if (pd.tx != null) { pd.x = pd.tx; pd.y = pd.ty; clampToPhone(s, i, pd); }
+if (pd.tx != null) {
+if (pd.sm) { var f = Math.min(1, dt * 45); pd.x += (pd.tx - pd.x) * f; pd.y += (pd.ty - pd.y) * f; }
+else { pd.x = pd.tx; pd.y = pd.ty; }
+clampToPhone(s, i, pd);
+}
 pd.vx = (pd.x - ox) / dt; pd.vy = (pd.y - oy) / dt;
 });
 if (s.wait > 0) { s.wait -= dt; return s; }
@@ -698,29 +702,36 @@ return null;
 function draw(ctx, v, i, k) {
 var p = v.poses[i], W = p.w, H = p.h, col = v.cols[i], rgb = RGB[v.cid ? v.cid[i] : i], now = performance.now(), t = now / 1000;
 var sh = v.shake[i] || 0, sx = (Math.random() - .5) * sh, sy = (Math.random() - .5) * sh;
+v.bg = v.bg || []; var key = [p.x, p.y, p.r, W, H, k, rgb].join();
+if (!v.bg[i] || v.bg[i].key !== key) {
+var bc = document.createElement('canvas'); bc.width = Math.ceil(W * k); bc.height = Math.ceil(H * k); var b2 = bc.getContext('2d'); b2.setTransform(k, 0, 0, k, 0, 0);
+var g = b2.createLinearGradient(0, 0, W * .4, H); g.addColorStop(0, '#0b0f19'); g.addColorStop(1, '#121828'); b2.fillStyle = g; b2.fillRect(0, 0, W, H);
+b2.rotate(-p.r * Math.PI / 2); b2.translate(-p.x, -p.y);
+var bx0 = T.box(p), cx0 = (bx0.x0 + bx0.x1) / 2, cy0 = (bx0.y0 + bx0.y1) / 2, tg = b2.createRadialGradient(cx0, cy0, 10, cx0, cy0, Math.max(W, H) * .8);
+tg.addColorStop(0, 'rgba(' + rgb + ',.13)'); tg.addColorStop(1, 'rgba(' + rgb + ',0)'); b2.fillStyle = tg; b2.fillRect(bx0.x0, bx0.y0, bx0.x1 - bx0.x0, bx0.y1 - bx0.y0);
+b2.fillStyle = 'rgba(255,255,255,.045)'; var s = 34;
+for (var y = Math.floor(bx0.y0 / s) * s; y < bx0.y1 + s; y += s) for (var x = Math.floor(bx0.x0 / s) * s + ((y / s) & 1) * s / 2; x < bx0.x1 + s; x += s) b2.fillRect(x, y, 2, 2);
+v.bg[i] = { key: key, cv: bc };
+}
+ctx.setTransform(1, 0, 0, 1, sx * k, sy * k); ctx.fillStyle = '#0b0f19'; ctx.fillRect(-40, -40, W * k + 80, H * k + 80); ctx.drawImage(v.bg[i].cv, 0, 0);
 ctx.setTransform(k, 0, 0, k, sx * k, sy * k);
-var g = ctx.createLinearGradient(0, 0, W * .4, H); g.addColorStop(0, '#0b0f19'); g.addColorStop(1, '#121828');
-ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
 ctx.save(); ctx.rotate(-p.r * Math.PI / 2); ctx.translate(-p.x, -p.y);
-var bx = T.box(p), cxm = (bx.x0 + bx.x1) / 2, cym = (bx.y0 + bx.y1) / 2;
-var tg = ctx.createRadialGradient(cxm, cym, 10, cxm, cym, Math.max(W, H) * .8);
-tg.addColorStop(0, 'rgba(' + rgb + ',.13)'); tg.addColorStop(1, 'rgba(' + rgb + ',0)'); ctx.fillStyle = tg; ctx.fillRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
-ctx.fillStyle = 'rgba(255,255,255,.045)'; var s = 34;
-for (var y = Math.floor(bx.y0 / s) * s; y < bx.y1 + s; y += s) for (var x = Math.floor(bx.x0 / s) * s + ((y / s) & 1) * s / 2; x < bx.x1 + s; x += s) ctx.fillRect(x, y, 2, 2);
 for (var j = 0; j < v.poses.length; j++) if (j !== i) {
 var sg = shared(p, v.poses[j]); if (!sg) continue;
 var fl = v.seam[i + '-' + j] ? Math.max(0, 1 - (now - v.seam[i + '-' + j]) / 600) : 0;
-ctx.strokeStyle = v.cols[j]; ctx.globalAlpha = 0.4 + fl * 0.6; ctx.lineWidth = 3 + fl * 8; ctx.shadowColor = v.cols[j]; ctx.shadowBlur = 14 + fl * 34;
-ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 35; ctx.beginPath(); ctx.moveTo(sg[0], sg[1]); ctx.lineTo(sg[2], sg[3]); ctx.stroke();
-ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+ctx.strokeStyle = v.cols[j]; ctx.beginPath(); ctx.moveTo(sg[0], sg[1]); ctx.lineTo(sg[2], sg[3]);
+ctx.globalAlpha = 0.1 + fl * 0.25; ctx.lineWidth = 14 + fl * 30; ctx.stroke();
+ctx.globalAlpha = 0.45 + fl * 0.55; ctx.lineWidth = 3 + fl * 6; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 35; ctx.stroke();
+ctx.setLineDash([]); ctx.globalAlpha = 1;
 }
 if (v.goals) {
 var P = v.puck;
 v.goals.forEach(function (G, gi) {
 var gx = (G.x0 + G.x1) / 2, gy = (G.y0 + G.y1) / 2, rr = Math.hypot(G.x1 - G.x0, G.y1 - G.y0) / 2;
 var near = Math.max(0, 1 - Math.hypot(P.x - gx, P.y - gy) / (rr * 2.5)), pulse = .5 + .5 * Math.sin(t * 3 + gi);
-ctx.strokeStyle = v.cols[gi]; ctx.lineWidth = 10 + near * 6; ctx.shadowColor = v.cols[gi]; ctx.shadowBlur = 18 + pulse * 10 + near * 30; ctx.lineCap = 'round';
-ctx.beginPath(); ctx.moveTo(G.x0, G.y0); ctx.lineTo(G.x1, G.y1); ctx.stroke(); ctx.shadowBlur = 0;
+ctx.strokeStyle = v.cols[gi]; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(G.x0, G.y0); ctx.lineTo(G.x1, G.y1);
+ctx.globalAlpha = .12 + near * .2; ctx.lineWidth = 34 + pulse * 10 + near * 30; ctx.stroke();
+ctx.globalAlpha = .25; ctx.lineWidth = 20 + near * 8; ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 10 + near * 6; ctx.stroke();
 ctx.strokeStyle = 'rgba(' + RGB[v.cid[gi]] + ',' + (.18 + near * .3) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, rr, 0, 6.283); ctx.stroke();
 ctx.setLineDash([4, 10]); ctx.beginPath(); ctx.arc(gx, gy, rr * 1.6, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
 });
@@ -734,17 +745,20 @@ ctx.beginPath(); ctx.moveTo(tr[q - 1][0], tr[q - 1][1]); ctx.lineTo(tr[q][0], tr
 ctx.globalCompositeOperation = 'source-over';
 var ang = Math.atan2(P.vy, P.vx), st = 1 + spd * .35, serveA = v.wait > 0 ? .5 + .5 * Math.sin(t * 14) : 1;
 ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(ang); ctx.scale(st, 1 / Math.sqrt(st)); ctx.globalAlpha = serveA;
-ctx.shadowColor = 'rgb(' + sk.t + ')'; ctx.shadowBlur = 26 + spd * 20;
+var hr = v.puckR * (2.4 + spd), hg = ctx.createRadialGradient(0, 0, v.puckR * .8, 0, 0, hr);
+hg.addColorStop(0, 'rgba(' + sk.t + ',.55)'); hg.addColorStop(1, 'rgba(' + sk.t + ',0)'); ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, hr, 0, 6.283); ctx.fill();
 var pg = ctx.createRadialGradient(-v.puckR * .3, -v.puckR * .3, 1, 0, 0, v.puckR);
 pg.addColorStop(0, '#fff'); pg.addColorStop(.6, sk.c); pg.addColorStop(1, 'rgb(' + sk.t + ')');
-ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 0, v.puckR, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(0, 0, v.puckR, 0, 6.283); ctx.fill();
 ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, v.puckR * .55, 0, 6.283); ctx.stroke(); ctx.restore();
 v.pads.forEach(function (pd, pi) {
 var c = v.cols[pi], R = v.padR * (1 + (v.squash[pi] || 0) * .18), cr = RGB[v.cid[pi]];
 var gr = ctx.createRadialGradient(pd.x - R * .35, pd.y - R * .35, R * .1, pd.x, pd.y, R);
 gr.addColorStop(0, '#fff'); gr.addColorStop(.22, c); gr.addColorStop(1, 'rgba(' + cr + ',.7)');
-ctx.shadowColor = c; ctx.shadowBlur = 24 + (v.squash[pi] || 0) * 30; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(pd.x, pd.y, R, 0, 6.283); ctx.fill();
-ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(pd.x, pd.y, R * .52, 0, 6.283); ctx.stroke();
+var hR = R * (1.9 + (v.squash[pi] || 0) * .6), hl = ctx.createRadialGradient(pd.x, pd.y, R * .8, pd.x, pd.y, hR);
+hl.addColorStop(0, 'rgba(' + cr + ',.45)'); hl.addColorStop(1, 'rgba(' + cr + ',0)'); ctx.fillStyle = hl; ctx.beginPath(); ctx.arc(pd.x, pd.y, hR, 0, 6.283); ctx.fill();
+ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(pd.x, pd.y, R, 0, 6.283); ctx.fill();
+ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(pd.x, pd.y, R * .52, 0, 6.283); ctx.stroke();
 if (pi === v.me) { ctx.strokeStyle = 'rgba(' + cr + ',' + (.35 + .25 * Math.sin(t * 5)) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(pd.x, pd.y, R * 1.45 + Math.sin(t * 5) * 3, 0, 6.283); ctx.stroke(); }
 });
 }
@@ -960,7 +974,7 @@ var dpr = Math.min(2, window.devicePixelRatio || 1);
 D.phones.forEach(function (ph, j) {
 var gi = D.idx.indexOf(j);
 if (gi >= 0 && s) draw(ph.ctx, M.v, gi, D.S * dpr);
-else { var v = makeView([ph.pose], [COL[j]]); v.cid = [j];
+else { var v = ph.uv || (ph.uv = makeView([ph.pose], [COL[j]])); v.poses = [ph.pose]; v.cid = [j];
 v.overlay = function (c, i, W, H) { c.fillStyle = 'rgba(255,255,255,' + (.5 + .3 * Math.sin(now / 300)) + ')'; c.textAlign = 'center'; c.font = '800 30px system-ui'; c.fillText('NOT STITCHED', W / 2, H / 2); c.font = '600 22px system-ui'; c.fillText('push me against a phone', W / 2, H / 2 + 40); };
 draw(ph.ctx, v, 0, D.S * dpr); }
 });
@@ -1021,7 +1035,7 @@ j.conn.rel.send(JSON.stringify({ k: 'hi', w: innerWidth, h: innerHeight })); sti
 function wire(peer, id) {
 peer.conn.rel.onmessage = function (e) { var m = JSON.parse(e.data);
 if (m.k === 'hi') peer.size = { w: m.w, h: m.h }; else if (m.k === 'sw') onSwipe(id, m); };
-peer.conn.fast.onmessage = function (e) { var d = e.data.split(','); if (N.s && N.gi[id] != null) { var t = T.toTable(N.poses[id], +d[0], +d[1]); T.aim(N.s, N.gi[id], t[0], t[1]); } };
+peer.conn.fast.onmessage = function (e) { var d = e.data.split(','); if (N.s && N.gi[id] != null) { var t = T.toTable(N.poses[id], +d[0], +d[1]); T.aim(N.s, N.gi[id], t[0], t[1]); N.s.pads[N.gi[id]].sm = 1; } };
 peer.conn.pc.onconnectionstatechange = function () { if (/failed|closed|disconnected/.test(peer.conn.pc.connectionState)) banner('⚠', 'DISCONNECTED', NAMES[id] + ' left the table'); };
 }
 function bcast(o) { var s = JSON.stringify(o); N.peers.forEach(function (p) { if (p.conn && p.conn.rel.readyState === 'open') p.conn.rel.send(s); }); }
@@ -1088,20 +1102,34 @@ function onHostMsg(m) {
 if (m.k === 'id') N.me = m.i;
 else if (m.k === 'poses') { N.poses = m.poses; if (N.poses[N.me]) { sfx('stitch'); buzz([20, 40, 60]); mission('real'); }
 hud(N.poses[N.me] ? 'Stitched! The host starts the game.' : 'Swipe one finger off a stitched screen and straight onto this one.'); }
-else if (m.k === 'start') { $('over').classList.remove('on'); N.poses = m.poses; N.ids = m.ids; N.phase = 'game'; netMatch(); hud(''); }
-else if (m.k === 'ev') { if (M) matchEvents([m.ev]); }
+else if (m.k === 'start') { N.buf = []; $('over').classList.remove('on'); N.poses = m.poses; N.ids = m.ids; N.phase = 'game'; netMatch(); hud(''); }
+else if (m.k === 'ev') { setTimeout(function () { if (M) matchEvents([m.ev]); }, delay()); }
 else if (m.k === 'win') { if (M) { N.s.score = m.score; N.s.stats = m.stats; N.s.bestRally = m.best;
 matchEnd(m.w, N.s, [['Waiting for the host…', function () {}, 1]]); } }
 }
 function myAim(e) {
 if (N.host) { var t = T.toTable(N.poses[0], e.clientX, e.clientY); if (N.s) T.aim(N.s, N.gi[0], t[0], t[1]); }
-else if (N.conn.fast.readyState === 'open') { N.conn.fast.send((e.clientX | 0) + ',' + (e.clientY | 0)); N.myPad = [e.clientX, e.clientY]; }
+else { N.myPad = [e.clientX, e.clientY]; N.padDirty = true; }
 }
 function onState(d) {
-if (!N.s) return; var parts = d.split('|'), a = parts[0].split(',').map(Number), s = N.s;
-s.puck.x = a[0]; s.puck.y = a[1]; s.puck.vx = a[2]; s.puck.vy = a[3]; s.wait = a[4];
-for (var i = 0; i < s.pads.length; i++) { s.pads[i].x = a[5 + i * 2]; s.pads[i].y = a[6 + i * 2]; }
-s.score = parts[1].split(',').map(Number);
+if (!N.s) return; var parts = d.split('|'), a = parts[0].split(',').map(Number), now = performance.now(), lag = now - a[0];
+if (N.off == null || lag < N.off) N.off = lag; else N.off += (lag - N.off) * 0.002; // clock offset = smallest delay seen
+var late = lag - N.off; N.jit = N.jit == null ? late : N.jit + (late - N.jit) * 0.05;  // typical extra delay
+N.buf = N.buf || []; N.buf.push(a); if (N.buf.length > 40) N.buf.shift();
+N.s.score = parts[1].split(',').map(Number); N.s.wait = a[5];
+}
+function delay() { return Math.max(25, Math.min(110, (N.jit || 0) * 2.2 + 18)); }
+function interp(s, now) {
+var B = N.buf; if (!B || !B.length) return; var rt = now - N.off - delay(), a = B[0], b = null, i;
+for (i = 0; i < B.length; i++) { if (B[i][0] <= rt) a = B[i]; else { b = B[i]; break; } }
+var f = 0, ex = 0;
+if (b && b[0] > a[0]) { f = (rt - a[0]) / (b[0] - a[0]); if (f < 0) f = 0;
+if (Math.hypot(b[1] - a[1], b[2] - a[2]) > s.padR * 6) f = f < .5 ? 0 : 1; } // a serve teleports: do not slide
+else ex = Math.min(0.06, Math.max(0, (rt - a[0]) / 1000)); // ran out of snapshots: coast on its speed briefly
+var L = function (k) { return b ? a[k] + (b[k] - a[k]) * f : a[k]; };
+s.puck.x = L(1) + a[3] * ex; s.puck.y = L(2) + a[4] * ex; s.puck.vx = L(3); s.puck.vy = L(4);
+var me = N.ids.indexOf(N.me);
+for (i = 0; i < s.pads.length; i++) if (i !== me) { s.pads[i].x = L(6 + i * 2); s.pads[i].y = L(7 + i * 2); }
 }
 function resize() { var dpr = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }
 addEventListener('resize', function () { if (N) resize(); });
@@ -1117,9 +1145,13 @@ if (s.events.length) { matchEvents(s.events); s.events.forEach(function (e) { if
 var w = T.winner(s);
 if (w >= 0) { bcast({ k: 'win', w: w, score: s.score, stats: s.stats, best: s.bestRally });
 matchEnd(w, s, [['Rematch', function () { startNet(); }], ['Re-stitch', function () { N.phase = 'stitch'; bcast({ k: 'poses', poses: N.poses }); hostHud(); }, 1]]); }
-var msg = [s.puck.x, s.puck.y, s.puck.vx, s.puck.vy, s.wait].concat([].concat.apply([], s.pads.map(function (p) { return [p.x, p.y]; }))).map(function (v) { return Math.round(v * 10) / 10; }).join(',') + '|' + s.score.join(',');
+var msg = [performance.now(), s.puck.x, s.puck.y, s.puck.vx, s.puck.vy, s.wait].concat([].concat.apply([], s.pads.map(function (p) { return [p.x, p.y]; }))).map(function (v) { return Math.round(v * 10) / 10; }).join(',') + '|' + s.score.join(',');
 N.peers.forEach(function (p) { if (p.conn && p.conn.fast.readyState === 'open') try { p.conn.fast.send(msg); } catch (e) {} });
-} else if (!N.host && N.myPad) { var g = N.ids.indexOf(N.me), t = T.toTable(N.poses[N.me], N.myPad[0], N.myPad[1]); if (g >= 0) { s.pads[g].x = t[0]; s.pads[g].y = t[1]; } }
+} else if (!N.host) {
+interp(s, now);
+if (N.myPad) { var g = N.ids.indexOf(N.me), t = T.toTable(N.poses[N.me], N.myPad[0], N.myPad[1]); if (g >= 0) { s.pads[g].x = t[0]; s.pads[g].y = t[1]; } }
+if (N.padDirty && N.conn.fast.readyState === 'open') { N.padDirty = false; try { N.conn.fast.send((N.myPad[0] | 0) + ',' + (N.myPad[1] | 0)); } catch (e) {} }
+}
 if (!N.host) M.cnt = s.wait > 0 && M.v.count > 0 ? Math.min(M.cnt, s.wait) : M.cnt;
 matchTick(dt); syncView(M.v, s);
 var gi = N.ids.indexOf(N.me); if (gi >= 0) draw(cx, M.v, gi, dpr);

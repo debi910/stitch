@@ -92,7 +92,12 @@
     s.t += dt; s.events.length = 0;
     s.pads.forEach(function (pd, i) {
       var ox = pd.x, oy = pd.y;
-      if (pd.tx != null) { pd.x = pd.tx; pd.y = pd.ty; clampToPhone(s, i, pd); }
+      if (pd.tx != null) {
+        // a paddle steered from another phone arrives in uneven bursts over Wi-Fi: glide toward it
+        if (pd.sm) { var f = Math.min(1, dt * 45); pd.x += (pd.tx - pd.x) * f; pd.y += (pd.ty - pd.y) * f; }
+        else { pd.x = pd.tx; pd.y = pd.ty; }
+        clampToPhone(s, i, pd);
+      }
       pd.vx = (pd.x - ox) / dt; pd.vy = (pd.y - oy) / dt;
     });
     if (s.wait > 0) { s.wait -= dt; return s; }

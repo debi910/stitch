@@ -12,3 +12,7 @@
 - Menu redesign with a sewn denim look: cream clothing-label buttons with stitched edges, HOST and JOIN as jean pockets, missions as patches you sew on, puck skins as sewing buttons, thread XP bar, condensed type and a serif tagline. Pairing screen, banners and end card match it.
 - Corners act like a shallow dish: a slow puck tucked into a corner drifts back out. Longest pin in 5 minutes of bot play: 0.4 s (was 0.8 s).
 - Build strips indentation and comment lines. index.html 84,706 bytes; everything served 91,825 bytes.
+- Smoother two-phone play (test/smooth.js: CPU slowed 4x like a mid-range phone, host updates delayed by a random 0-25 ms like a phone hotspot, puck moved on a fixed circle):
+  - Drawing: the felt is painted once into a cached layer and glows use soft gradients instead of canvas blur. Frame time went from 49 ms to 19 ms on the slowed host (about 20 to 53 frames per second).
+  - Joining phone: keeps the host's recent snapshots and draws about 25-110 ms in the past (adapts to measured jitter), blending between them. Puck judder went from 12.8 px to 1.1 px per frame (median).
+  - Host phone: the other player's paddle glides to each new position instead of jumping; the joining phone sends its finger once per frame. Red paddle judder on the host went from 13.9 px to 4.8 px (no slowdown).
