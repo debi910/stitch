@@ -4,3 +4,5 @@
 - Tiny QR encoder (byte mode, level L, versions 1-10). OpenCV decodes 8/8 test codes from 5 to 270 characters.
 - Offline WebRTC pairing with a 92-character signal (ICE user/password, DTLS fingerprint, local IP:port). Two Chrome pages with all network requests blocked link up; median round trip 0.3 ms on one machine.
 - Link test page (16 KB, single file): host shows a QR, joiner scans it and shows an answer QR, host scans that. Paste fallback where there is no camera scanner. Checked end to end in two headless Chrome pages.
+- Table engine: places a phone from one swipe across the seam (all 16 edge pairs tested), air hockey on any shape the phones make, computer player. Bot-vs-bot games finish on side-by-side, end-to-end, offset, turned and three-in-a-row layouts.
+- Game page (index.html): one-screen mode with virtual phones you drag and turn while the game runs; real-phone mode where the host phone runs the physics and streams the puck to the others. Two browser pages paired, stitched by a simulated swipe and played with matching state.
