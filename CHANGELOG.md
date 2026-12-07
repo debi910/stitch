@@ -21,3 +21,6 @@
 - Offline start: the app waited forever on a phone joined to a hotspot with no internet (the request hangs instead of failing). It now falls back to the saved copy after 1.5 s (opens in ~1.5 s in a test where the network never answers; the old version timed out after 20 s).
 - Solo mode shows the idea at once: two virtual phones lined up edge to edge and bigger (about 170 px each on a 390 px screen), the first puck drifts from your phone across the seam (crossed in 6 of 6 test runs), and a bright one-time hint "Drag on the blue phone to hit the puck" until your first hit.
 - Arrow keys or WASD move your paddle in solo mode. Screen shake is off when the system asks for reduced motion. GOAL!/+1 text sits above the big score instead of on it.
+
+## 2026-12-07 (submission)
+- README for judges: try-it line, real two-phone GIF, exact sizes, offline notes, fallbacks, tests.
