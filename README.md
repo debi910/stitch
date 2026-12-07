@@ -8,6 +8,10 @@ Push two phones together and they become one air hockey table. No internet, no s
 
 **With two real phones:** phone A turns on its hotspot and hosts; phone B joins the hotspot and taps Join. They swap QR codes (no camera scanner? paste the code instead), then swipe one finger from one screen onto the other. That swipe stitches them into one table.
 
+## How to play
+
+![How to play Stitch, solo and with two phones](media/how-to-play.jpg)
+
 Built from scratch during Minimum Hack (minimum-hack.devpost.com, Dec 5-7 2026).
 
 ## Size
